@@ -3,8 +3,16 @@
   "description": "3D printer print progress as a Matter dimmable light",
   "type": "object",
   "properties": {
-    "name": { "type": "string", "readOnly": true, "ui:widget": "hidden" },
-    "type": { "type": "string", "readOnly": true, "ui:widget": "hidden" },
+    "name": {
+      "type": "string",
+      "readOnly": true,
+      "ui:widget": "hidden"
+    },
+    "type": {
+      "type": "string",
+      "readOnly": true,
+      "ui:widget": "hidden"
+    },
     "printers": {
       "title": "Printers",
       "type": "array",
@@ -12,22 +20,123 @@
         "type": "object",
         "required": ["id", "name", "url"],
         "properties": {
-          "id": { "title": "Id (lowercase letters, numbers, hyphens)", "type": "string" },
-          "name": { "title": "Name", "type": "string" },
+          "id": {
+            "title": "Id (lowercase letters, numbers, hyphens)",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
           "type": {
             "title": "Type",
             "type": "string",
             "enum": ["moonraker", "creality"],
             "default": "moonraker"
           },
-          "url": { "title": "URL (http for Moonraker, ws for Creality)", "type": "string" },
+          "url": {
+            "title": "URL (http for Moonraker, ws for Creality)",
+            "type": "string"
+          },
           "apiKey": {
             "title": "Moonraker API key (optional)",
             "type": "string",
             "format": "password"
           },
-          "manufacturer": { "title": "Manufacturer", "type": "string" },
-          "model": { "title": "Model", "type": "string" }
+          "manufacturer": {
+            "title": "Manufacturer",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "camera": {
+            "title": "HomeKit camera (needs ffmpeg)",
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "title": "Publish the printer camera to Apple Home",
+                "type": "boolean",
+                "default": false
+              },
+              "fps": {
+                "title": "Frames per second sent to Apple Home (empty: 15 for a video stream, 4 for the Snapmaker U1's pictures)",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30
+              },
+              "maxWidth": {
+                "title": "Widest picture in pixels (320, 640, 1280 or 1920)",
+                "type": "integer",
+                "minimum": 320,
+                "default": 1280
+              },
+              "streamUrl": {
+                "title": "Stream URL (optional, MJPEG or RTSP, replaces automatic discovery)",
+                "type": "string"
+              },
+              "video": {
+                "title": "Live video (off keeps the still picture and never starts a stream)",
+                "type": "boolean",
+                "default": true
+              },
+              "maxMinutes": {
+                "title": "Close a live stream after this many minutes (0: no limit)",
+                "type": "integer",
+                "minimum": 0,
+                "default": 30
+              },
+              "overlay": {
+                "title": "Print progress on the picture",
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "title": "Show the percentage while a print runs",
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "position": {
+                    "title": "Corner",
+                    "type": "string",
+                    "enum": ["top-right", "top-left", "bottom-right", "bottom-left"],
+                    "default": "top-right"
+                  },
+                  "fontSize": {
+                    "title": "Digit height in pixels on a 720 px picture",
+                    "type": "integer",
+                    "minimum": 7,
+                    "maximum": 200,
+                    "default": 36
+                  },
+                  "color": {
+                    "title": "Text colour (#rrggbb)",
+                    "type": "string",
+                    "default": "#ffffff",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "background": {
+                    "title": "Box colour (#rrggbb)",
+                    "type": "string",
+                    "default": "#000000",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "backgroundOpacity": {
+                    "title": "Box opacity (0 to 1)",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "default": 0.45
+                  },
+                  "showWhenIdle": {
+                    "title": "Also show it when no print is running",
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -43,7 +152,30 @@
       "minimum": 1,
       "default": 15
     },
-    "debug": { "title": "Debug logging", "type": "boolean", "default": false },
-    "unregisterOnShutdown": { "type": "boolean", "default": false }
+    "ffmpegPath": {
+      "title": "ffmpeg path",
+      "type": "string",
+      "default": "ffmpeg"
+    },
+    "maxStreams": {
+      "title": "Most camera streams at once, across all printers",
+      "type": "integer",
+      "minimum": 1,
+      "default": 2
+    },
+    "homekitPin": {
+      "title": "HomeKit setup code for cameras, like 031-45-154 (empty: a random one is created and logged)",
+      "type": "string",
+      "pattern": "^$|^\\d{3}-\\d{2}-\\d{3}$"
+    },
+    "debug": {
+      "title": "Debug logging",
+      "type": "boolean",
+      "default": false
+    },
+    "unregisterOnShutdown": {
+      "type": "boolean",
+      "default": false
+    }
   }
 }

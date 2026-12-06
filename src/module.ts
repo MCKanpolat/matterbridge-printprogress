@@ -13,6 +13,8 @@ import {
   LevelControl,
   OnOff,
 } from "matterbridge/matter/clusters";
+import { join } from "node:path";
+import type { CameraConfig, CameraEntry, CameraPublisher } from "./camera.js";
 import { createReader, type PrinterType, type Reader, type Reading } from "./printers.js";
 
 export type PrinterConfig = {
@@ -23,12 +25,16 @@ export type PrinterConfig = {
   apiKey?: string;
   manufacturer?: string;
   model?: string;
+  camera?: CameraConfig;
 };
 
 export type PrintProgressConfig = BasePlatformConfig & {
   printers: PrinterConfig[];
   pollingInterval?: number;
   idlePollingInterval?: number;
+  ffmpegPath?: string;
+  maxStreams?: number;
+  homekitPin?: string;
   debug?: boolean;
 };
 
@@ -62,6 +68,8 @@ export class PrintProgressPlatform extends MatterbridgeDynamicPlatform {
   private busyMs = 5000;
   private idleMs = 15000;
   private stopped = false;
+  private cameras?: CameraPublisher;
+  private cameraStart?: Promise<void>;
 
   constructor(matterbridge: PlatformMatterbridge, log: AnsiLogger, config: PrintProgressConfig) {
     super(matterbridge, log, config);
@@ -90,6 +98,32 @@ export class PrintProgressPlatform extends MatterbridgeDynamicPlatform {
     this.busyMs = seconds(config.pollingInterval, 5) * 1000;
     this.idleMs = Math.max(this.busyMs, seconds(config.idlePollingInterval, 15) * 1000);
     for (const printer of this.printers) this.schedule(printer, 0);
+    this.cameraStart = this.startCameras(config);
+    await this.cameraStart;
+  }
+
+  /** Cameras are optional and separate from Matter: a failure here never stops the sensors. */
+  private async startCameras(config: PrintProgressConfig): Promise<void> {
+    const entries: CameraEntry[] = (config.printers ?? [])
+      .filter((entry) => entry?.id && entry.name && entry.url && entry.camera?.enabled)
+      .map((entry) => ({ ...entry, type: entry.type ?? "moonraker", camera: entry.camera ?? {} }));
+    if (!entries.length) return;
+    try {
+      // Loaded only now, so a broken or missing video library can never stop the Matter devices.
+      const { CameraPublisher } = await import("./camera.js");
+      this.cameras = new CameraPublisher(
+        join(this.matterbridge.homeDirectory, "matterbridge-printprogress", "homekit"),
+        config.ffmpegPath || "ffmpeg",
+        config.homekitPin,
+        this.log,
+        config.maxStreams,
+      );
+      await this.cameras.start(entries);
+    } catch (error) {
+      this.log.error(
+        `Cameras failed to start: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private schedule(printer: Printer, delay: number): void {
@@ -116,6 +150,9 @@ export class PrintProgressPlatform extends MatterbridgeDynamicPlatform {
       printer.read.close?.();
     }
     await Promise.all(this.printers.map((printer) => printer.task));
+    // Let a camera start that is still running finish, so it can be stopped properly.
+    await this.cameraStart?.catch(() => undefined);
+    await this.cameras?.stop().catch(() => undefined);
     this.printers.length = 0;
     await super.onShutdown(reason);
     if (this.config.unregisterOnShutdown) await this.unregisterAllDevices();
@@ -223,6 +260,7 @@ export class PrintProgressPlatform extends MatterbridgeDynamicPlatform {
       }
     }
     printer.last = reading;
+    this.cameras?.update(printer.config.id, reading);
     await this.apply(printer, reading);
   }
 
