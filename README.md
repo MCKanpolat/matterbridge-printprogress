@@ -167,6 +167,19 @@ The plugin uses the build that came with it. If that is missing it tries `ffmpeg
 
 **If the download did not happen.** That package has no checksum check of its own and runs an install script. Installs that turn install scripts off (for example npm 11 with install scripts not approved), offline installs and unsupported CPUs end up without it. Then install ffmpeg yourself so that it is on PATH.
 
+### Add the camera in Apple Home
+
+The camera is a separate HomeKit accessory. It is **not** in Matterbridge's Devices list and it is not part of the Matter pairing, so it does not show up on its own in Apple Home. Add it by hand once:
+
+1. In the Home app, tap **+** and choose **Add Accessory**.
+2. Tap **More options**. The camera appears there as `<printer name> Camera`.
+3. Select it and enter the setup code when asked.
+4. Choose a room and finish.
+
+The setup code is `homekitPin` if you set one. Otherwise a random code was made on first start and is written to the Matterbridge log (`add it in Apple Home with the setup code ...`) until the camera is paired. To know the code in advance, set `homekitPin` to something like `031-45-154` (not an easy code like `111-11-111`) and restart Matterbridge.
+
+Each printer with a camera is its own accessory with the same setup code, so repeat the steps for every printer. The Mac, iPhone or Apple TV you add it from must be on the same network as the Matterbridge host.
+
 ### Progress on the picture
 
 With `camera.overlay.enabled` the percentage is drawn in a corner of the picture, for the live video and for the still picture in the Home app. It uses a small built-in digit font, so it needs no font file and works with any ffmpeg build. The usual `drawtext` filter is missing from many builds, including Homebrew's default one.
