@@ -117,6 +117,79 @@ Open the plugin's settings in Matterbridge, or edit `matterbridge-printprogress.
 | `pollingInterval`     | `5`         | Seconds between reads while a printer is printing.                                                         |
 | `idlePollingInterval` | `15`        | Seconds between reads while idle or offline.                                                               |
 
+## Camera (optional)
+
+The plugin can also show each printer's camera in Apple Home. Matter 1.5 has a camera device, but Apple Home does not support it yet, so the camera is published as a **HomeKit camera** next to the Matter devices. It has its own setup code and is added to Apple Home separately.
+
+It needs [ffmpeg](https://ffmpeg.org/) on the Matterbridge host.
+
+```json
+{
+  "id": "u1",
+  "name": "Snapmaker U1",
+  "type": "moonraker",
+  "url": "http://192.168.1.112",
+  "camera": { "enabled": true, "video": true, "fps": 4, "maxWidth": 1280 }
+}
+```
+
+| Setting                            | Default     | Meaning                                                                                                                                                                                                                                   |
+| ---------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `camera.enabled`                   | `false`     | Publish this printer's camera.                                                                                                                                                                                                            |
+| `camera.video`                     | `true`      | Live video. Turn it off to keep only the still picture: no stream is ever started.                                                                                                                                                        |
+| `camera.fps`                       | automatic   | Frames per second to send. Empty means 15 for a real video stream and 4 for the Snapmaker U1's pictures. Apple Home accepts up to 30; a source that makes fewer pictures only gets copies of them, which costs CPU and shows nothing new. |
+| `camera.maxWidth`                  | `1280`      | Widest picture offered: 320, 640, 1280 or 1920. Lower is lighter on a small gateway.                                                                                                                                                      |
+| `camera.maxMinutes`                | `30`        | A live stream is closed after this long. `0` means no limit.                                                                                                                                                                              |
+| `camera.streamUrl`                 | none        | An MJPEG or RTSP stream that replaces automatic discovery.                                                                                                                                                                                |
+| `camera.overlay.enabled`           | `false`     | Write the print progress over the picture while a print runs.                                                                                                                                                                             |
+| `camera.overlay.position`          | `top-right` | `top-right`, `top-left`, `bottom-right` or `bottom-left`.                                                                                                                                                                                 |
+| `camera.overlay.fontSize`          | `36`        | Digit height in pixels on a 720 px tall picture. It scales with the picture.                                                                                                                                                              |
+| `camera.overlay.color`             | `#ffffff`   | Text colour.                                                                                                                                                                                                                              |
+| `camera.overlay.background`        | `#000000`   | Colour of the box behind the text.                                                                                                                                                                                                        |
+| `camera.overlay.backgroundOpacity` | `0.45`      | Box opacity from 0 to 1.                                                                                                                                                                                                                  |
+| `camera.overlay.showWhenIdle`      | `false`     | Also show the last value when no print is running.                                                                                                                                                                                        |
+| `maxStreams`                       | `2`         | Most live streams at once across all printers. Further ones are refused. Still pictures use a separate slot, so they never block a stream.                                                                                                |
+| `ffmpegPath`                       | `ffmpeg`    | Path to ffmpeg.                                                                                                                                                                                                                           |
+| `homekitPin`                       | random      | Setup code like `031-45-154`. If empty, a random one is created once and written to the log.                                                                                                                                              |
+
+Where the picture comes from:
+
+- **Moonraker with a webcam:** the stream that `/server/webcams/list` reports.
+- **Stock Snapmaker U1 firmware:** it lists no webcam and has no video stream. The plugin asks the printer to renew its camera picture and polls it. The U1 makes about **4 pictures a second while idle and about 1 while printing**, so the video is slow, not smooth.
+- **Creality:** `http://<printer>:8080/?action=stream`. Set `camera.streamUrl` if your firmware differs.
+
+### Progress on the picture
+
+With `camera.overlay.enabled` the percentage is drawn in a corner of the picture, for the live video and for the still picture in the Home app. It uses a small built-in digit font, so it needs no font file and works with any ffmpeg build. The usual `drawtext` filter is missing from many builds, including Homebrew's default one.
+
+With the label on, live video starts later: on a Snapmaker U1 that was printing, the first picture took about 13 seconds instead of about 7 in most of my runs. Once running, it is smooth.
+
+Measured cost: about 4 to 5 percent more encoding time (measured on an Apple Silicon Mac, not on a gateway). The label is a tiny image that ffmpeg lays over each picture, and the plugin rewrites it only when the percentage changes.
+
+```json
+"camera": {
+  "enabled": true,
+  "overlay": { "enabled": true, "position": "top-right", "fontSize": 40, "color": "#ffffff" }
+}
+```
+
+### Nothing runs unless someone asks
+
+The plugin never contacts the camera on its own. A printer is asked for a picture only when Apple Home asks for a still (recent ones are reused for 8 seconds) or opens live video, and everything is released when the stream closes. The printer status polling is separate and unchanged.
+
+### Protections against overload
+
+- One ffmpeg process per stream, started at low priority, and at most `maxStreams` at once.
+- A stream ends when Apple Home stops answering, when the printer stops answering for 15 seconds, or after `camera.maxMinutes`.
+- After three failures within a minute, the camera pauses for 30 seconds instead of retrying in a loop.
+- A printer that does not answer is retried with growing pauses, up to 5 seconds.
+- Network sources time out after 10 seconds without data.
+- Only `http`, `https`, `rtsp` and `rtsps` addresses are used, including ones a printer reports. The printer's API key is sent only to the printer.
+- Passwords inside stream addresses are hidden in logs and error messages.
+- The setup code is printed only until the camera is paired. The folder with the pairing keys is private to the Matterbridge user.
+
+Check the host's CPU on a small gateway before leaving a camera open. 720p at 4 fps is much lighter than 1080p. The encoder is the only heavy part.
+
 ## Light on the CPU
 
 Built to run on a small gateway such as the SONOFF iHost.
