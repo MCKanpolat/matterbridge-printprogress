@@ -912,6 +912,43 @@ export async function ffmpegAvailable(ffmpeg: string): Promise<boolean> {
   });
 }
 
+/**
+ * Picks the first ffmpeg that runs. An explicit path is used alone. Otherwise the static build
+ * that comes with the plugin (the optional ffmpeg-for-homebridge package) goes first, then an
+ * ffmpeg found on PATH, so a gateway needs no extra install.
+ */
+export async function pickFfmpeg(
+  candidates: Array<{ path: string; origin: string }>,
+  works: (path: string) => Promise<boolean> = ffmpegAvailable,
+): Promise<{ path: string; origin: string } | undefined> {
+  for (const candidate of candidates) if (await works(candidate.path)) return candidate;
+  return undefined;
+}
+
+export async function ffmpegCandidates(
+  configured?: string,
+  bundled: () => Promise<string | undefined> = bundledFfmpeg,
+): Promise<Array<{ path: string; origin: string }>> {
+  if (configured) return [{ path: configured, origin: "ffmpegPath setting" }];
+  const list: Array<{ path: string; origin: string }> = [];
+  const path = await bundled();
+  if (path) list.push({ path, origin: "bundled with the plugin" });
+  list.push({ path: "ffmpeg", origin: "found on PATH" });
+  return list;
+}
+
+/** The binary of the optional ffmpeg-for-homebridge package, if it was installed and downloaded. */
+async function bundledFfmpeg(): Promise<string | undefined> {
+  try {
+    // A variable name keeps the build from needing the package, which is optional.
+    const name = "ffmpeg-for-homebridge";
+    const module = (await import(name)) as { default?: unknown };
+    return typeof module.default === "string" ? module.default : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** hap-nodejs offers no public "is paired" check; look at its record and assume unpaired if unsure. */
 function isPaired(accessory: Accessory): boolean {
   try {
@@ -933,10 +970,11 @@ export class CameraPublisher {
     [];
   private readonly limiter: Limiter;
   private stopped = false;
+  private ffmpeg = "ffmpeg";
 
   constructor(
     private readonly directory: string,
-    private readonly ffmpeg: string,
+    private readonly ffmpegSetting: string | undefined,
     private readonly pin: string | undefined,
     private readonly log: CameraLog,
     maxStreams?: number,
@@ -949,10 +987,17 @@ export class CameraPublisher {
 
   async start(entries: CameraEntry[]): Promise<void> {
     if (!entries.length) return;
-    if (!(await ffmpegAvailable(this.ffmpeg))) {
-      this.log.error(`ffmpeg not found ("${this.ffmpeg}"): cameras are disabled`);
+    const found = await pickFfmpeg(await ffmpegCandidates(this.ffmpegSetting));
+    if (!found) {
+      this.log.error(
+        this.ffmpegSetting
+          ? `ffmpeg does not run at "${this.ffmpegSetting}": cameras are disabled`
+          : "ffmpeg not found (not bundled, not on PATH): cameras are disabled. Set ffmpegPath or install ffmpeg",
+      );
       return;
     }
+    this.ffmpeg = found.path;
+    this.log.info(`Using ffmpeg ${found.origin}: ${found.path}`);
     if (this.stopped) return;
     // Pairing keys live here: keep the folder to this user.
     await mkdir(this.directory, { recursive: true, mode: 0o700 });

@@ -6,6 +6,8 @@ import {
   Breaker,
   Limiter,
   cameraSettings,
+  ffmpegCandidates,
+  pickFfmpeg,
   redact,
   resolvePin,
   resolveSource,
@@ -230,5 +232,41 @@ describe("module", () => {
     // Types are erased at build time; a value import would load the video libraries at startup.
     expect(source).not.toMatch(/^import (?!type)[^;]*from "\.\/camera\.js"/m);
     expect(source).toMatch(/await import\("\.\/camera\.js"\)/);
+  });
+});
+
+describe("choosing ffmpeg", () => {
+  const bundled = async (): Promise<string | undefined> =>
+    "/plugin/node_modules/ffmpeg-for-homebridge/ffmpeg";
+  const none = async (): Promise<string | undefined> => undefined;
+
+  it("uses only the path from the setting when there is one", async () => {
+    expect(await ffmpegCandidates("/opt/ffmpeg", bundled)).toEqual([
+      { path: "/opt/ffmpeg", origin: "ffmpegPath setting" },
+    ]);
+  });
+
+  it("tries the bundled build first, then the one on PATH", async () => {
+    const list = await ffmpegCandidates(undefined, bundled);
+    expect(list.map((c) => c.path)).toEqual([
+      "/plugin/node_modules/ffmpeg-for-homebridge/ffmpeg",
+      "ffmpeg",
+    ]);
+  });
+
+  it("goes straight to PATH when nothing was bundled", async () => {
+    expect((await ffmpegCandidates(undefined, none)).map((c) => c.path)).toEqual(["ffmpeg"]);
+  });
+
+  it("skips a candidate that does not run and takes the next", async () => {
+    const list = await ffmpegCandidates(undefined, bundled);
+    const picked = await pickFfmpeg(list, async (path) => path === "ffmpeg");
+    expect(picked).toMatchObject({ path: "ffmpeg", origin: "found on PATH" });
+  });
+
+  it("gives nothing back when none runs", async () => {
+    expect(
+      await pickFfmpeg(await ffmpegCandidates(undefined, bundled), async () => false),
+    ).toBeUndefined();
   });
 });
