@@ -32,7 +32,6 @@ export type PrintProgressConfig = BasePlatformConfig & {
   printers: PrinterConfig[];
   pollingInterval?: number;
   idlePollingInterval?: number;
-  ffmpegPath?: string;
   maxStreams?: number;
   homekitPin?: string;
   debug?: boolean;
@@ -113,7 +112,6 @@ export class PrintProgressPlatform extends MatterbridgeDynamicPlatform {
       const { CameraPublisher } = await import("./camera.js");
       this.cameras = new CameraPublisher(
         join(this.matterbridge.homeDirectory, "matterbridge-printprogress", "homekit"),
-        config.ffmpegPath || undefined,
         config.homekitPin,
         this.log,
         config.maxStreams,

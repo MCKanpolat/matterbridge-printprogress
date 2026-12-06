@@ -913,9 +913,8 @@ export async function ffmpegAvailable(ffmpeg: string): Promise<boolean> {
 }
 
 /**
- * Picks the first ffmpeg that runs. An explicit path is used alone. Otherwise the static build
- * that comes with the plugin (the optional ffmpeg-for-homebridge package) goes first, then an
- * ffmpeg found on PATH, so a gateway needs no extra install.
+ * Picks the first ffmpeg that runs: the static build that comes with the plugin (the optional
+ * ffmpeg-for-homebridge package), then an ffmpeg found on PATH. A gateway needs no extra install.
  */
 export async function pickFfmpeg(
   candidates: Array<{ path: string; origin: string }>,
@@ -926,10 +925,8 @@ export async function pickFfmpeg(
 }
 
 export async function ffmpegCandidates(
-  configured?: string,
   bundled: () => Promise<string | undefined> = bundledFfmpeg,
 ): Promise<Array<{ path: string; origin: string }>> {
-  if (configured) return [{ path: configured, origin: "ffmpegPath setting" }];
   const list: Array<{ path: string; origin: string }> = [];
   const path = await bundled();
   if (path) list.push({ path, origin: "bundled with the plugin" });
@@ -974,7 +971,6 @@ export class CameraPublisher {
 
   constructor(
     private readonly directory: string,
-    private readonly ffmpegSetting: string | undefined,
     private readonly pin: string | undefined,
     private readonly log: CameraLog,
     maxStreams?: number,
@@ -987,12 +983,10 @@ export class CameraPublisher {
 
   async start(entries: CameraEntry[]): Promise<void> {
     if (!entries.length) return;
-    const found = await pickFfmpeg(await ffmpegCandidates(this.ffmpegSetting));
+    const found = await pickFfmpeg(await ffmpegCandidates());
     if (!found) {
       this.log.error(
-        this.ffmpegSetting
-          ? `ffmpeg does not run at "${this.ffmpegSetting}": cameras are disabled`
-          : "ffmpeg not found (not bundled, not on PATH): cameras are disabled. Set ffmpegPath or install ffmpeg",
+        "ffmpeg not found (the bundled build is missing and none is on PATH): cameras are disabled",
       );
       return;
     }
