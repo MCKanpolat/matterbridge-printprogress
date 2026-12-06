@@ -113,7 +113,7 @@ export class PrintProgressPlatform extends MatterbridgeDynamicPlatform {
       const { CameraPublisher } = await import("./camera.js");
       this.cameras = new CameraPublisher(
         join(this.matterbridge.homeDirectory, "matterbridge-printprogress", "homekit"),
-        config.ffmpegPath || "ffmpeg",
+        config.ffmpegPath || undefined,
         config.homekitPin,
         this.log,
         config.maxStreams,

@@ -121,7 +121,7 @@ Open the plugin's settings in Matterbridge, or edit `matterbridge-printprogress.
 
 The plugin can also show each printer's camera in Apple Home. Matter 1.5 has a camera device, but Apple Home does not support it yet, so the camera is published as a **HomeKit camera** next to the Matter devices. It has its own setup code and is added to Apple Home separately.
 
-It needs [ffmpeg](https://ffmpeg.org/) on the Matterbridge host.
+It needs [ffmpeg](https://ffmpeg.org/). The plugin brings its own, see [ffmpeg](#ffmpeg) below.
 
 ```json
 {
@@ -149,7 +149,7 @@ It needs [ffmpeg](https://ffmpeg.org/) on the Matterbridge host.
 | `camera.overlay.backgroundOpacity` | `0.45`      | Box opacity from 0 to 1.                                                                                                                                                                                                                  |
 | `camera.overlay.showWhenIdle`      | `false`     | Also show the last value when no print is running.                                                                                                                                                                                        |
 | `maxStreams`                       | `2`         | Most live streams at once across all printers. Further ones are refused. Still pictures use a separate slot, so they never block a stream.                                                                                                |
-| `ffmpegPath`                       | `ffmpeg`    | Path to ffmpeg.                                                                                                                                                                                                                           |
+| `ffmpegPath`                       | automatic   | Path to ffmpeg. Empty means the build that comes with the plugin, then `ffmpeg` on PATH.                                                                                                                                                  |
 | `homekitPin`                       | random      | Setup code like `031-45-154`. If empty, a random one is created once and written to the log.                                                                                                                                              |
 
 Where the picture comes from:
@@ -157,6 +157,22 @@ Where the picture comes from:
 - **Moonraker with a webcam:** the stream that `/server/webcams/list` reports.
 - **Stock Snapmaker U1 firmware:** it lists no webcam and has no video stream. The plugin asks the printer to renew its camera picture and polls it. The U1 makes about **4 pictures a second while idle and about 1 while printing**, so the video is slow, not smooth.
 - **Creality:** `http://<printer>:8080/?action=stream`. Set `camera.streamUrl` if your firmware differs.
+
+### ffmpeg
+
+You do not need to install ffmpeg. The plugin lists the optional package [`ffmpeg-for-homebridge`](https://github.com/homebridge/ffmpeg-for-homebridge) as a dependency. When the plugin is installed, that package downloads a static ffmpeg build for the machine (Linux arm, arm64 and x64, and macOS) from its GitHub releases. The download is tens of megabytes and needs internet access during the install.
+
+The plugin picks ffmpeg in this order and writes `Using ffmpeg ...` to the log:
+
+1. `ffmpegPath`, if you set it. It is then used alone.
+2. The build that came with the plugin.
+3. `ffmpeg` found on PATH.
+
+If none runs, the log says `cameras are disabled` and the printer devices keep working.
+
+**SONOFF iHost.** Matterbridge runs there as a Docker add-on (`el404/matterbridge-for-ihost`), which has no shell in the iHost web UI. Update or reinstall the plugin from the Matterbridge web UI and the ffmpeg build is fetched during that install. A plugin installed before ffmpeg was added must be updated once.
+
+**If the download did not happen.** That package has no checksum check of its own and runs an install script. Installs that turn install scripts off (for example npm 11 with install scripts not approved), offline installs and unsupported CPUs end up without it. Then install ffmpeg yourself and leave `ffmpegPath` empty (if it is on PATH) or point `ffmpegPath` at it.
 
 ### Progress on the picture
 
@@ -201,13 +217,14 @@ Built to run on a small gateway such as the SONOFF iHost.
 
 ## Troubleshooting
 
-| Symptom                                 | What to check                                                                                                                                  |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Devices show as not responding          | The plugin cannot reach the printer. Check the `url` and that the printer is on. The plugin logs one warning when it loses a printer.          |
-| New devices do not appear in Apple Home | Restart Matterbridge, then check that the plugin is enabled and its status is Running.                                                         |
-| Progress looks stale                    | Confirm the plugin version is current and that Matterbridge is paired with Apple Home.                                                         |
-| A Creality printer always reads 0%      | The printer must expose its WebSocket API, usually on port 9999. Some firmware does not.                                                       |
-| A Klipper printer fails to read         | Open `http://<printer>/printer/objects/query?print_stats=state` in a browser. If it does not answer, Moonraker is not reachable at that `url`. |
+| Symptom                                 | What to check                                                                                                                                    |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Devices show as not responding          | The plugin cannot reach the printer. Check the `url` and that the printer is on. The plugin logs one warning when it loses a printer.            |
+| New devices do not appear in Apple Home | Restart Matterbridge, then check that the plugin is enabled and its status is Running.                                                           |
+| Progress looks stale                    | Confirm the plugin version is current and that Matterbridge is paired with Apple Home.                                                           |
+| A Creality printer always reads 0%      | The printer must expose its WebSocket API, usually on port 9999. Some firmware does not.                                                         |
+| Camera says `cameras are disabled`      | The log line tells why. `ffmpeg not found` means no bundled build and none on PATH: see [ffmpeg](#ffmpeg). The printer devices are not affected. |
+| A Klipper printer fails to read         | Open `http://<printer>/printer/objects/query?print_stats=state` in a browser. If it does not answer, Moonraker is not reachable at that `url`.   |
 
 ## Development
 
