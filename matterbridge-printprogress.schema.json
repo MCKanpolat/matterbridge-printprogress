@@ -152,11 +152,6 @@
       "minimum": 1,
       "default": 15
     },
-    "ffmpegPath": {
-      "title": "ffmpeg path",
-      "type": "string",
-      "default": "ffmpeg"
-    },
     "maxStreams": {
       "title": "Most camera streams at once, across all printers",
       "type": "integer",
